@@ -234,6 +234,44 @@ services:
       - shared-tmpfs:/shared-tmpfs
       - sync-tmpfs-dvwa-sqli_low:/sync-tmpfs
 
+  laravel-target:
+    build:
+      context: ./web
+    restart: always
+    volumes:
+      - /home/kali/laravel-app:/var/www/html
+
+      - ./fuzzer/overrides.d:/var/www/fuzzer/overrides.d
+      - ./fuzzer/prepend.php:/var/www/fuzzer/prepend.php
+      - ./fuzzer/setup.php:/var/www/fuzzer/setup.php
+      - shared-tmpfs:/tmp/shared
+    environment:
+      - AUTO_PREPEND_FILE=/var/www/fuzzer/prepend.php
+    ports:
+      - "8088:80"
+    networks:
+      - default
+    depends_on:
+      - db
+
+  fuzzer-laravel:
+    build:
+      context: ./fuzzer
+    volumes:
+      - ./fuzzer:/app
+      - shared-tmpfs:/shared-tmpfs
+      - sync-tmpfs:/sync-tmpfs
+    environment:
+      - PYTHONUNBUFFERED=1
+      - TARGET_URL=http://laravel-target/
+      - SEED_PATH=/app/input/laravel_seed.har
+      - VULN_CLASS=SQLi
+      - INSTANCE_ID=1
+    networks:
+      - default
+    depends_on:
+      - laravel-target
+    entrypoint: ["python3", "fuzzer.py", "--url", "http://laravel-target/vuln-sqli?id=1", "--seed", "/app/input/laravel_seed.har", "--vuln-class", "SQLi"]
 
 volumes:
   shared-tmpfs:
@@ -248,5 +286,10 @@ volumes:
       type: "tmpfs"
       device: "tmpfs"
       o: "size=1024m,uid=1000"
+  sync-tmpfs:
+    driver: local
+    driver_opts:
+      type: "tmpfs"
+      device: "tmpfs"
+      o: "size=1024m,uid=1000"
 
-  

@@ -173,8 +173,10 @@ class Fuzzer:
 
         if 'request_timeout' in self.config:
             self.request_timeout = float(self.config['request_timeout'])
-
-        if 'har_input' in self.config:
+        
+        if 'har_path' in self.config:
+            har_request = utils.extract_input_vectors_from_har(self.config['har_path'])[0]
+        elif 'har_input' in self.config:
             # we only look at the first request in the HAR file
             har_request = utils.extract_input_vectors_from_har(
                 f"./resources/har_{self.config['har_input']}.har"
@@ -212,7 +214,8 @@ class Fuzzer:
             if "data" in self.config[config_key]:
                 potential[config_key] += self.config[config_key]['data']
             else:
-                raise Exception(f"Config parsing error: No parameters specified with 'data' for {config_key}")
+                pass
+                # raise Exception(f"Config parsing error: No parameters specified with 'data' for {config_key}")
 
             if 'weight' in self.config[config_key]:
                 setattr(self, f"weight_{config_key}", self.config[config_key]['weight'])
@@ -551,6 +554,8 @@ class Fuzzer:
         return new_candidate
 
     def ff_send_request(self, c):
+        print(f"[DEBUG] Sending request to {c.http_target} Method: {c.http_method}", flush=True)
+        print(f"[DEBUG] Target: {c.http_target} | Params: {c.fuzz_params}", flush=True)
         try:
             with requests.Session() as s:
                 #print(f'Testing candidate: {c.priority} {c.fuzz_params}')  
@@ -813,6 +818,28 @@ class Fuzzer:
 if __name__ == "__main__":
     #time.sleep(10)
 
+    # if "FUZZER_SEED" in os.environ:
+    #     random_seed = int(os.environ["FUZZER_SEED"])
+    # else:
+    #     random_seed = int.from_bytes(os.urandom(4), byteorder="little")
+    # random.seed(random_seed)
+
+    # if not "FUZZER_NODE_ID" in os.environ:
+    #     os.environ["FUZZER_NODE_ID"] = "1"
+
+    # if not "FUZZER_CLEANUP" in os.environ:
+    #     os.environ["FUZZER_CLEANUP"] = "1"
+
+    # if not "FUZZER_COMPRESS" in os.environ:
+    #     os.environ["FUZZER_COMPRESS"] = "0"
+
+    # if not "FUZZER_CONFIG" in os.environ:
+    #     sys.exit("No config provided in ENV FUZZER_CONFIG")
+
+    # fuzzer = Fuzzer(fuzzer_id=os.environ['FUZZER_NODE_ID'])
+    # fuzzer.load_config(os.environ['FUZZER_CONFIG'])
+    # fuzzer.run()
+    print("[DEBUG] Script fuzzer.py da khoi dong!", flush=True)
     if "FUZZER_SEED" in os.environ:
         random_seed = int(os.environ["FUZZER_SEED"])
     else:
@@ -828,9 +855,52 @@ if __name__ == "__main__":
     if not "FUZZER_COMPRESS" in os.environ:
         os.environ["FUZZER_COMPRESS"] = "0"
 
-    if not "FUZZER_CONFIG" in os.environ:
-        sys.exit("No config provided in ENV FUZZER_CONFIG")
+    # --- CODE MOI DE HO TRO CLI ARGUMENTS ---
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--url", help="Target URL")
+    parser.add_argument("--seed", help="Path to HAR seed file")
+    parser.add_argument("--vuln-class", help="Vulnerability class")
+    args, unknown = parser.parse_known_args()
 
     fuzzer = Fuzzer(fuzzer_id=os.environ['FUZZER_NODE_ID'])
-    fuzzer.load_config(os.environ['FUZZER_CONFIG'])
+
+    # if args.url and args.seed:
+    #     print(f"[*] Starting in CLI Mode. Target: {args.url}", flush=True)
+    #     # Tao config gia lap tu tham so dong lenh
+    #     fuzzer.config = {
+    #         "target": args.url,
+    #         "har_path": args.seed,  # Tham chieu den code sua o Buoc 1
+    #         "methods": ["GET", "POST", "PUT", "DELETE"], # Mac dinh quet cac method nay
+    #         "headers": {},
+    #         "cookies": {},
+    #         "query_params": {},
+    #         "body_params": {}
+    #     }
+    if args.url and args.seed:
+        print(f"[*] Starting in CLI Mode. Target: {args.url}", flush=True)
+        # Tao config gia lap tu tham so dong lenh
+        fuzzer.config = {
+            "target": args.url,
+            "har_path": args.seed,
+            "methods": ["GET"],  # Chỉ tập trung GET cho dễ thấy lỗi SQLi
+            "headers": {},
+            "cookies": {},
+            
+            # --- ĐÂY LÀ CHÌA KHÓA ---
+            # Khai báo trực tiếp tham số cần fuzz, không phụ thuộc vào file HAR nữa
+            "query_params": {
+                "data": [
+                    {"name": "id", "value": "1"}
+                ]
+            },
+            # ------------------------
+            
+            "body_params": {}
+        }
+    elif "FUZZER_CONFIG" in os.environ:
+        # Che do cu (doc file JSON)
+        fuzzer.load_config(os.environ['FUZZER_CONFIG'])
+    else:
+        sys.exit("No config provided! Use --url/--seed or FUZZER_CONFIG env.")
+
     fuzzer.run()
